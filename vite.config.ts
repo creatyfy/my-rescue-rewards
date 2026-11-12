@@ -16,6 +16,10 @@ export default defineConfig(() => ({
     react(),
     VitePWA({
       registerType: "autoUpdate",
+      // Desliga o PWA: publica um service worker que se autodestrói, limpa os
+      // caches e se remove de todos os navegadores. Resolve de vez o problema
+      // de versão antiga "grudada" (o app mobile usa o nativo, não o PWA web).
+      selfDestroying: true,
       includeAssets: ["favicon.ico", "robots.txt", "logo-horizontal.png"],
       manifest: {
         name: "Meu Resgate - Programa de Fidelidade",
