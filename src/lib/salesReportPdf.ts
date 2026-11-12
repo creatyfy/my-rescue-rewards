@@ -2,11 +2,40 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import meuResgateLogo from "@/assets/logo-horizontal.png";
 import type { AdminEstablishment, AdminReceiptSummary } from "@/integrations/supabase/admin";
 import type { UserSearchResult } from "@/hooks/useAdminReports";
 
 const brl = (value: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
+
+type LoadedImage = { dataUrl: string; width: number; height: number; format: "PNG" | "JPEG" };
+
+// Carrega uma imagem (bundle local ou URL remota) como dataURL + dimensões.
+// Usa fetch -> blob -> dataURL para evitar problemas de "canvas tainted" (CORS).
+async function loadImage(url: string): Promise<LoadedImage | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+    const dims = await new Promise<{ width: number; height: number }>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+      img.onerror = reject;
+      img.src = dataUrl;
+    });
+    const format: "PNG" | "JPEG" = blob.type.includes("png") ? "PNG" : "JPEG";
+    return { dataUrl, width: dims.width, height: dims.height, format };
+  } catch {
+    return null;
+  }
+}
 
 type GenerateParams = {
   establishment: AdminEstablishment;
@@ -19,10 +48,9 @@ type GenerateParams = {
 /**
  * Gera e baixa o Relatório de Vendas por Loja em PDF.
  * Considera apenas comprovantes APROVADOS (venda confirmada).
- * Traz: valor bruto do período, quebra por dia e o detalhamento
- * (data/hora do envio, cliente e valor da compra).
+ * Cabeçalho com o logo do Meu Resgate e o logo do parceiro.
  */
-export function generateSalesReportPdf({
+export async function generateSalesReportPdf({
   establishment,
   receipts,
   userLookup,
@@ -58,12 +86,41 @@ export function generateSalesReportPdf({
     brl(Number(r.purchase_value)),
   ]);
 
+  // Carrega os dois logos (falha graciosa se algum não carregar)
+  const [brandLogo, partnerLogo] = await Promise.all([
+    loadImage(meuResgateLogo),
+    establishment.logo_url ? loadImage(establishment.logo_url) : Promise.resolve(null),
+  ]);
+
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
   const marginX = 40;
-  let y = 48;
 
-  // Cabeçalho
+  // Cabeçalho com logos
+  const logoTop = 34;
+  if (brandLogo) {
+    const h = 22;
+    const w = (brandLogo.width / brandLogo.height) * h;
+    doc.addImage(brandLogo.dataUrl, brandLogo.format, marginX, logoTop, w, h);
+  } else {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.text("Meu Resgate", marginX, logoTop + 16);
+  }
+  if (partnerLogo) {
+    const h = 30;
+    const w = (partnerLogo.width / partnerLogo.height) * h;
+    doc.addImage(partnerLogo.dataUrl, partnerLogo.format, pageW - marginX - w, logoTop - 4, w, h);
+  }
+
+  // Linha divisória do cabeçalho
+  let y = logoTop + 40;
+  doc.setDrawColor(225);
+  doc.line(marginX, y, pageW - marginX, y);
+  y += 24;
+
+  // Título
+  doc.setTextColor(0);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
   doc.text("Relatório de Vendas", marginX, y);
