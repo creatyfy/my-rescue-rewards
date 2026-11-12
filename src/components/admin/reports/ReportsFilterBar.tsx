@@ -78,6 +78,7 @@ export function ReportsFilterBar({
     : null;
 
   const periodLabels: Record<PeriodFilter, string> = {
+    thisMonth: "Este mês",
     last7: "Últimos 7 dias",
     last15: "Últimos 15 dias",
     last30: "Últimos 30 dias",
@@ -138,6 +139,7 @@ export function ReportsFilterBar({
                     <SelectValue placeholder="Selecione o período" />
                   </SelectTrigger>
                   <SelectContent className="bg-popover border-border z-50">
+                    <SelectItem value="thisMonth">Este mês</SelectItem>
                     <SelectItem value="last7">Últimos 7 dias</SelectItem>
                     <SelectItem value="last15">Últimos 15 dias</SelectItem>
                     <SelectItem value="last30">Últimos 30 dias</SelectItem>

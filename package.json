@@ -19,6 +19,8 @@
     "cap:assets": "capacitor-assets generate --iconBackgroundColor \"#10b0e0\" --splashBackgroundColor \"#10b0e0\""
   },
   "dependencies": {
+    "jspdf": "^2.5.2",
+    "jspdf-autotable": "^3.8.2",
     "@capacitor-mlkit/barcode-scanning": "^8.1.0",
     "@capacitor/android": "^8.4.2",
     "@capacitor/app": "^8.1.1",

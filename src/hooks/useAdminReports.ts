@@ -12,7 +12,7 @@ import {
   fetchAdminUsers,
 } from "@/integrations/supabase/admin";
 
-export type PeriodFilter = "last7" | "last15" | "last30" | "custom";
+export type PeriodFilter = "thisMonth" | "last7" | "last15" | "last30" | "custom";
 
 export type UserSearchResult = {
   user_id: string;
@@ -162,10 +162,15 @@ export function useAdminReports() {
     end.setHours(23, 59, 59, 999);
 
     if (periodFilter === "custom") {
-      return { 
-        start: customStartDate ?? null, 
-        end: customEndDate ?? null 
+      return {
+        start: customStartDate ?? null,
+        end: customEndDate ?? null
       };
+    }
+
+    if (periodFilter === "thisMonth") {
+      const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+      return { start, end };
     }
 
     const days = periodFilter === "last7" ? 7 : periodFilter === "last15" ? 15 : 30;

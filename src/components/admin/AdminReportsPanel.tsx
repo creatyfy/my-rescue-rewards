@@ -1,9 +1,13 @@
-import { BarChart3, RefreshCw, FileText, AlertCircle } from "lucide-react";
+import { useState } from "react";
+import { format } from "date-fns";
+import { BarChart3, RefreshCw, FileText, AlertCircle, Download } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
-import { useAdminReports } from "@/hooks/useAdminReports";
+import { useAdminReports, type PeriodFilter } from "@/hooks/useAdminReports";
+import { generateSalesReportPdf } from "@/lib/salesReportPdf";
 import { ReportsFilterBar } from "./reports/ReportsFilterBar";
 import { ReportsMetricsGrid } from "./reports/ReportsMetricsGrid";
 import { ReportsSummaryTable } from "./reports/ReportsSummaryTable";
@@ -147,6 +151,44 @@ export function AdminReportsPanel({
     ? establishments.find((e) => e.id === establishmentFilter)
     : null;
 
+  const [exporting, setExporting] = useState(false);
+
+  const periodLabels: Record<PeriodFilter, string> = {
+    thisMonth: "Este mês",
+    last7: "Últimos 7 dias",
+    last15: "Últimos 15 dias",
+    last30: "Últimos 30 dias",
+    custom: "Período personalizado",
+  };
+
+  const handleExportPdf = () => {
+    if (!selectedEstablishment) return;
+    const approvedCount = receipts.filter((r) => r.status === "approved").length;
+    if (approvedCount === 0) {
+      toast.info("Não há vendas aprovadas no período selecionado.");
+      return;
+    }
+    setExporting(true);
+    try {
+      let periodLabel = periodLabels[periodFilter];
+      if (periodFilter === "custom" && customStartDate && customEndDate) {
+        periodLabel = `${format(customStartDate, "dd/MM/yyyy")} a ${format(customEndDate, "dd/MM/yyyy")}`;
+      }
+      generateSalesReportPdf({
+        establishment: selectedEstablishment,
+        receipts,
+        userLookup,
+        periodLabel,
+      });
+      toast.success("Relatório gerado em PDF.");
+    } catch (err) {
+      console.error("Erro ao gerar PDF:", err);
+      toast.error("Não foi possível gerar o PDF.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const hasData = receipts.length > 0 || summary.redemptionTotals.total > 0;
 
   return (
@@ -212,6 +254,19 @@ export function AdminReportsPanel({
           {/* Establishment Detail View */}
           {selectedEstablishment && establishmentMetrics ? (
             <>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-primary/20 bg-primary/5 p-4">
+                <div>
+                  <p className="font-semibold text-foreground">Relatório de vendas da loja</p>
+                  <p className="text-sm text-muted-foreground">
+                    Exporta em PDF apenas as vendas aprovadas do período, com total por dia e detalhamento.
+                  </p>
+                </div>
+                <Button onClick={handleExportPdf} disabled={exporting} className="shrink-0">
+                  <Download className={cn("h-4 w-4 mr-2", exporting && "animate-pulse")} />
+                  {exporting ? "Gerando..." : "Exportar PDF"}
+                </Button>
+              </div>
+
               <EstablishmentDetailView
                 establishment={selectedEstablishment}
                 metrics={establishmentMetrics}
