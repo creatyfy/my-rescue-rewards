@@ -161,7 +161,7 @@ export function AdminReportsPanel({
     custom: "Período personalizado",
   };
 
-  const handleExportPdf = () => {
+  const handleExportPdf = async () => {
     if (!selectedEstablishment) return;
     const approvedCount = receipts.filter((r) => r.status === "approved").length;
     if (approvedCount === 0) {
@@ -174,7 +174,7 @@ export function AdminReportsPanel({
       if (periodFilter === "custom" && customStartDate && customEndDate) {
         periodLabel = `${format(customStartDate, "dd/MM/yyyy")} a ${format(customEndDate, "dd/MM/yyyy")}`;
       }
-      generateSalesReportPdf({
+      await generateSalesReportPdf({
         establishment: selectedEstablishment,
         receipts,
         userLookup,

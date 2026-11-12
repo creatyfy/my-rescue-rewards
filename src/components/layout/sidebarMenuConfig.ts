@@ -29,4 +29,5 @@ export const adminNavItems = [
   { label: "Pedidos", path: "/admin/orders" },
   { label: "Motoboys", path: "/admin/motoboys" },
   { label: "Campanhas", path: "/admin/campaigns" },
+  { label: "Relatórios", path: "/admin/reports" },
 ];
