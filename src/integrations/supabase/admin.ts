@@ -201,21 +201,49 @@ export type AdminUser = {
   full_name: string | null;
   role: string;
   created_at: string;
+  blocked?: boolean;
 };
 
 export const fetchAdminUsers = async (): Promise<AdminUser[]> => {
   try {
-    const { data, error } = await supabase.rpc("list_users_for_admin");
+    // v2 traz também o campo "blocked" (usuário bloqueado). Se não existir
+    // (deploy antigo), cai de volta na versão sem o campo.
+    const { data, error } = await supabase.rpc("list_users_for_admin_v2" as never);
 
     if (error) {
-      console.warn("list_users_for_admin failed:", error.message);
-      return [];
+      console.warn("list_users_for_admin_v2 failed, falling back:", error.message);
+      const fallback = await supabase.rpc("list_users_for_admin");
+      if (fallback.error) {
+        console.warn("list_users_for_admin failed:", fallback.error.message);
+        return [];
+      }
+      return (fallback.data ?? []) as AdminUser[];
     }
 
-    return (data ?? []) as AdminUser[];
+    return (data ?? []) as unknown as AdminUser[];
   } catch {
     return [];
   }
+};
+
+// Bloqueia ou desbloqueia um usuário. Ao bloquear: a pessoa não consegue mais
+// logar, nem criar pedidos/comprovantes, e os pedidos pendentes dela são
+// cancelados. Feito via RPC SECURITY DEFINER (admin_set_user_blocked),
+// restrita a administradores. Retorna o novo estado (true = bloqueado).
+export const setUserBlocked = async (
+  targetUserId: string,
+  blocked: boolean,
+): Promise<boolean> => {
+  const { data, error } = await supabase.rpc("admin_set_user_blocked" as never, {
+    p_target_user_id: targetUserId,
+    p_blocked: blocked,
+  } as never);
+
+  if (error) {
+    throw error;
+  }
+
+  return Boolean(data);
 };
 
 export const promoteUserToAdmin = async (targetUserId: string): Promise<boolean> => {

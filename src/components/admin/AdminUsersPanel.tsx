@@ -29,11 +29,12 @@ import {
   demoteAdminToUser,
   adminDeleteUser,
   setMotoboyRole,
+  setUserBlocked,
   type AdminUser,
   type AdminProfile,
 } from "@/integrations/supabase/admin";
 import { supabase } from "@/integrations/supabase/client";
-import { Search, ShieldCheck, ShieldOff, User, Loader2, Trash2, Bike, Download } from "lucide-react";
+import { Search, ShieldCheck, ShieldOff, User, Loader2, Trash2, Bike, Download, Ban, Undo2 } from "lucide-react";
 import { format } from "date-fns";
 import { UserProfileModal } from "./UserProfileModal";
 
@@ -48,7 +49,7 @@ export function AdminUsersPanel() {
   // Confirmation dialog state
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogAction, setDialogAction] = useState<
-    "promote" | "demote" | "delete" | "motoboy_on" | "motoboy_off" | null
+    "promote" | "demote" | "delete" | "motoboy_on" | "motoboy_off" | "block" | "unblock" | null
   >(null);
   const [targetUser, setTargetUser] = useState<AdminUser | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
@@ -153,6 +154,12 @@ export function AdminUsersPanel() {
     setDialogOpen(true);
   };
 
+  const handleOpenBlock = (user: AdminUser, block: boolean) => {
+    setTargetUser(user);
+    setDialogAction(block ? "block" : "unblock");
+    setDialogOpen(true);
+  };
+
   const handleConfirmAction = async () => {
     if (!targetUser || !dialogAction) return;
 
@@ -181,6 +188,12 @@ export function AdminUsersPanel() {
       } else if (dialogAction === "motoboy_off") {
         await setMotoboyRole(targetUser.user_id, false);
         toast.success(`${targetUser.full_name || targetUser.email} deixou de ser motoboy.`);
+      } else if (dialogAction === "block") {
+        await setUserBlocked(targetUser.user_id, true);
+        toast.success(`${targetUser.full_name || targetUser.email} foi bloqueado. Os pedidos pendentes dessa conta foram cancelados.`);
+      } else if (dialogAction === "unblock") {
+        await setUserBlocked(targetUser.user_id, false);
+        toast.success(`${targetUser.full_name || targetUser.email} foi desbloqueado e pode usar a conta novamente.`);
       }
 
       await loadUsers();
@@ -273,6 +286,7 @@ export function AdminUsersPanel() {
                 const isCurrentUser = user.user_id === currentUserId;
                 const isAdmin = user.role === "admin";
                 const isMotoboy = user.role === "motoboy";
+                const isBlocked = Boolean(user.blocked);
 
                 return (
                   <TableRow key={user.user_id}>
@@ -302,9 +316,17 @@ export function AdminUsersPanel() {
                       {user.email}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={isAdmin || isMotoboy ? "default" : "secondary"}>
-                        {isAdmin ? "Admin" : isMotoboy ? "Motoboy" : "Usuário"}
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant={isAdmin || isMotoboy ? "default" : "secondary"}>
+                          {isAdmin ? "Admin" : isMotoboy ? "Motoboy" : "Usuário"}
+                        </Badge>
+                        {isBlocked && (
+                          <Badge variant="destructive" className="gap-1">
+                            <Ban className="h-3 w-3" />
+                            Bloqueado
+                          </Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="text-muted-foreground text-sm hidden md:table-cell">
                       {format(new Date(user.created_at), "dd/MM/yyyy")}
@@ -345,6 +367,28 @@ export function AdminUsersPanel() {
                               </span>
                             </Button>
                           )}
+                          {!isAdmin && (
+                            isBlocked ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleOpenBlock(user, false)}
+                              >
+                                <Undo2 className="h-4 w-4 sm:mr-1" />
+                                <span className="hidden sm:inline">Desbloquear</span>
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                                onClick={() => handleOpenBlock(user, true)}
+                              >
+                                <Ban className="h-4 w-4 sm:mr-1" />
+                                <span className="hidden sm:inline">Bloquear</span>
+                              </Button>
+                            )
+                          )}
                           <Button
                             size="sm"
                             variant="outline"
@@ -377,6 +421,10 @@ export function AdminUsersPanel() {
                 ? "Tornar motoboy"
                 : dialogAction === "motoboy_off"
                 ? "Remover motoboy"
+                : dialogAction === "block"
+                ? "Bloquear usuário?"
+                : dialogAction === "unblock"
+                ? "Desbloquear usuário?"
                 : "Deletar conta permanentemente?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
@@ -405,6 +453,21 @@ export function AdminUsersPanel() {
                   <strong>{targetUser?.full_name || targetUser?.email}</strong> a usuário
                   comum? Essa pessoa perderá acesso ao painel administrativo.
                 </>
+              ) : dialogAction === "block" ? (
+                <>
+                  Bloquear{" "}
+                  <strong>{targetUser?.full_name || targetUser?.email}</strong>? A pessoa não
+                  conseguirá mais entrar no app, fazer pedidos nem enviar comprovantes, e os
+                  pedidos pendentes dela serão cancelados na hora.
+                  <br /><br />
+                  Você pode desbloquear depois, se for engano.
+                </>
+              ) : dialogAction === "unblock" ? (
+                <>
+                  Desbloquear{" "}
+                  <strong>{targetUser?.full_name || targetUser?.email}</strong>? A pessoa volta a
+                  conseguir entrar e usar a conta normalmente.
+                </>
               ) : (
                 <>
                   Esta ação é <strong>irreversível</strong>. Todos os dados pessoais de{" "}
@@ -421,9 +484,15 @@ export function AdminUsersPanel() {
             <AlertDialogAction
               onClick={handleConfirmAction}
               disabled={actionLoading}
-              className={dialogAction === "delete" ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}
+              className={dialogAction === "delete" || dialogAction === "block" ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : ""}
             >
-              {actionLoading ? "Processando..." : dialogAction === "delete" ? "Confirmar exclusão" : "Confirmar"}
+              {actionLoading
+                ? "Processando..."
+                : dialogAction === "delete"
+                ? "Confirmar exclusão"
+                : dialogAction === "block"
+                ? "Confirmar bloqueio"
+                : "Confirmar"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
